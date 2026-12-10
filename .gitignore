@@ -1,0 +1,24 @@
+# Logs & runtime telemetry (keep directory structure via .gitkeep)
+lab/logs/**/*
+!lab/logs/*/
+!lab/logs/**/.gitkeep
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node.js
+node_modules/
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
