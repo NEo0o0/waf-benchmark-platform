@@ -16,9 +16,6 @@ server {
     listen 8101;
     server_name _;
 
-    modsecurity on;
-    modsecurity_rules_file /etc/modsecurity.d/include.conf;
-
     underscores_in_headers on;
     ignore_invalid_headers off;
     merge_slashes off;
@@ -37,9 +34,6 @@ server {
 server {
     listen 8102;
     server_name _;
-
-    modsecurity on;
-    modsecurity_rules_file /etc/modsecurity.d/include.conf;
 
     underscores_in_headers on;
     ignore_invalid_headers off;

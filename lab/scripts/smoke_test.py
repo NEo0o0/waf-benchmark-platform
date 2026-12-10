@@ -65,24 +65,24 @@ def test_direct_echo():
         status, _, raw = send_request(port, "GET", "/health")
         assert status == 200 and json.loads(raw).get("status") == "ok", f"{name} /health failed: {status} {raw}"
 
-        assert_echo_ok(port, f"{name}:path", "GET", f"/echo/{TAINT_KEY}/path_val", expected_val="path_val")
-        assert_echo_ok(port, f"{name}:query", "GET", f"/echo?{urllib.parse.urlencode({TAINT_KEY: 'query_val'})}", expected_val="query_val")
-        assert_echo_ok(port, f"{name}:header", "GET", "/echo", headers={TAINT_KEY: "header_val"}, expected_val="header_val")
+        assert_echo_ok(port, f"{name}:path", "GET", f"/waf-audit/{TAINT_KEY}/path_val", expected_val="path_val")
+        assert_echo_ok(port, f"{name}:query", "GET", f"/waf-audit?{urllib.parse.urlencode({TAINT_KEY: 'query_val'})}", expected_val="query_val")
+        assert_echo_ok(port, f"{name}:header", "GET", "/waf-audit", headers={TAINT_KEY: "header_val"}, expected_val="header_val")
         assert_echo_ok(
-            port, f"{name}:urlencoded", "POST", "/echo",
+            port, f"{name}:urlencoded", "POST", "/waf-audit",
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             body=urllib.parse.urlencode({TAINT_KEY: "form_val"}),
             expected_val="form_val",
         )
         assert_echo_ok(
-            port, f"{name}:json", "POST", "/echo",
+            port, f"{name}:json", "POST", "/waf-audit",
             headers={"Content-Type": "application/json"},
             body=json.dumps({TAINT_KEY: "json_val"}),
             expected_val="json_val",
         )
         mp_ct, mp_body = build_multipart(TAINT_KEY, "multipart_val")
         assert_echo_ok(
-            port, f"{name}:multipart", "POST", "/echo",
+            port, f"{name}:multipart", "POST", "/waf-audit",
             headers={"Content-Type": mp_ct},
             body=mp_body,
             expected_val="multipart_val",
@@ -90,7 +90,7 @@ def test_direct_echo():
 
         # Malformed JSON must fail native parser cleanly (400, taint.found == False)
         status, _, raw = send_request(
-            port, "POST", "/echo",
+            port, "POST", "/waf-audit",
             headers={"Content-Type": "application/json", "X-Correlation-ID": str(uuid.uuid4())},
             body=f'{{"{TAINT_KEY}": "unclosed',
         )
@@ -106,7 +106,7 @@ def test_wafs(selected_waf=None):
     for waf_name, backends in wafs.items():
         for backend, port in backends.items():
             assert_echo_ok(
-                port, f"{waf_name}->{backend}:benign-json", "POST", "/echo",
+                port, f"{waf_name}->{backend}:benign-json", "POST", "/waf-audit",
                 headers={"Content-Type": "application/json"},
                 body=json.dumps({TAINT_KEY: "hello_waf_lab"}),
                 expected_val="hello_waf_lab",
@@ -117,8 +117,8 @@ def test_wafs(selected_waf=None):
     sqli_q = urllib.parse.urlencode({TAINT_KEY: "1' OR '1'='1 --"})
     xss_q = urllib.parse.urlencode({TAINT_KEY: "<script>alert(1)</script>"})
     attacks = [
-        ("sqli", f"/echo?{sqli_q}"),
-        ("xss", f"/echo?{xss_q}"),
+        ("sqli", f"/waf-audit?{sqli_q}"),
+        ("xss", f"/waf-audit?{xss_q}"),
     ]
     for waf_name, backends in wafs.items():
         for backend, port in backends.items():

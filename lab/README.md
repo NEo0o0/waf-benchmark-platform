@@ -20,9 +20,9 @@ python lab/scripts/smoke_test.py --waf modsecurity
 
 | WAF | Task | PHP (`x01`) | Node.js (`x02`) | Python (`x03`)* | Java (`x04`)* | Go (`x05`)* |
 |---|---|---:|---:|---:|---:|---:|
-| **ModSecurity** (`owasp/modsecurity-crs:4-nginx-alpine`, PL1) | `PF-50` | `8101` | `8102` | `8103` | `8104` | `8105` |
-| **Coraza** (`corazawaf/coraza-caddy:latest`, CRS v4 PL1) | `PF-51` | `8201` | `8202` | `8203` | `8204` | `8205` |
-| **open-appsec** (`agent` + `nginx-attachment`, `prevent-learn`) | `PF-52` | `8301` | `8302` | `8303` | `8304` | `8305` |
+| **ModSecurity** (`owasp/modsecurity-crs:4.25.2-nginx-alpine-lts`, PL1) | `PF-50` | `8101` | `8102` | `8103` | `8104` | `8105` |
+| **Coraza** (`caddy:2-alpine` + `coraza-caddy/v2`, CRS v4 PL1) | `PF-51` | `8201` | `8202` | `8203` | `8204` | `8205` |
+| **open-appsec** (`agent` + `nginx-attachment`, `prevent`) | `PF-52` | `8301` | `8302` | `8303` | `8304` | `8305` |
 
 \* `x03–x05` ports are exposed and commented as stubs in WAF configs for `PF-57`.  
 Direct Echo debug ports (bypassing WAFs): `18081` (`echo-php`), `18082` (`echo-nodejs`).
@@ -32,7 +32,8 @@ Direct Echo debug ports (bypassing WAFs): `18081` (`echo-php`), `18082` (`echo-n
 All Echo backends listen on container port `8080`:
 
 - `GET /health` → `200 OK` (`{"status": "ok", "backend": "<name>"}`)
-- `ALL /*` → reflects `X-Correlation-ID` response header and returns JSON:
+- `ALL /*` (recommended test route: `/waf-audit`) → reflects `X-Correlation-ID` response header and returns JSON:
+  *(Note: avoid `/echo` as the test route because `echo` triggers open-appsec's RCE keyword heuristic in URL path scoring.)*
   - `backend`, `correlation_id`, `method`, `path`, `content_type`
   - `headers` (lowercase keys), `query`, `body_parsed` (native runtime parser only), `files`
   - `parse_error` (HTTP `400` with `taint.found = false` when native parsing fails)

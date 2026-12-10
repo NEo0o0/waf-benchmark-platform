@@ -2,32 +2,68 @@ apiVersion: v1beta2
 
 policies:
   default:
-    mode: prevent-learn
-    practices:
-      - webapp-default-practice
-    triggers:
-      - appsec-default-log-trigger
+    mode: prevent
+    accessControlPractices: []
+    threatPreventionPractices: [webapp-default-practice]
+    triggers: [appsec-default-log-trigger]
+    customResponse: block-403
+    sourceIdentifiers: ""
+    trustedSources: ""
+    exceptions: []
 
-practices:
+threatPreventionPractices:
   - name: webapp-default-practice
-    web-attacks:
-      minimum-confidence: medium
-      override-mode: prevent-learn
-      max-url-size-bytes: 16384
-      max-body-size-kb: 6144
+    practiceMode: inherited
+    webAttacks:
+      overrideMode: inherited
+      minimumConfidence: high
+    intrusionPrevention:
+      overrideMode: inactive
+    fileSecurity:
+      overrideMode: inactive
+    snortSignatures:
+      overrideMode: inactive
+      configmap: []
+      files: []
+    schemaValidation:
+      overrideMode: inactive
+      configmap: []
+      files: []
+    antiBot:
+      overrideMode: inactive
+      injectedUris: []
+      validatedUris: []
 
-log-triggers:
+accessControlPractices: []
+
+customResponses:
+  - name: block-403
+    mode: response-code-only
+    httpResponseCode: 403
+
+logTriggers:
   - name: appsec-default-log-trigger
-    appsec-logging:
-      detect-events: true
-      prevent-events: true
-    access-control-logging:
-      drop-events: true
-    extended-logging:
-      http-headers: true
-      url-path: true
-      url-query: true
-    log-destination:
+    accessControlLogging:
+      allowEvents: false
+      dropEvents: true
+    appsecLogging:
+      detectEvents: true
+      preventEvents: true
+      allWebRequests: true
+    extendedLogging:
+      urlPath: true
+      urlQuery: true
+      httpHeaders: true
+      requestBody: false
+    additionalSuspiciousEventsLogging:
+      enabled: true
+      minSeverity: high
+      responseBody: false
+      responseCode: true
+    logDestination:
       cloud: false
+      logToAgent: true
       stdout:
         format: json
+
+exceptions: []

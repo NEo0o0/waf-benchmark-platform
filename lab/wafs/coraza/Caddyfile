@@ -11,6 +11,8 @@
     coraza_waf {
         load_owasp_crs
         directives `
+            Include @coraza.conf-recommended
+            Include @crs-setup.conf.example
             SecRuleEngine On
             SecRequestBodyAccess On
             SecResponseBodyAccess Off
@@ -19,6 +21,7 @@
             SecAuditLogParts ABHZ
             SecAuditLog /var/log/coraza/audit.log
             SecAction "id:990001,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=1,setvar:tx.inbound_anomaly_score_threshold=5,setvar:tx.outbound_anomaly_score_threshold=4"
+            Include @owasp_crs/*.conf
         `
     }
 }
