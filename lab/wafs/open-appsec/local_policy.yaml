@@ -1,0 +1,33 @@
+apiVersion: v1beta2
+
+policies:
+  default:
+    mode: prevent-learn
+    practices:
+      - webapp-default-practice
+    triggers:
+      - appsec-default-log-trigger
+
+practices:
+  - name: webapp-default-practice
+    web-attacks:
+      minimum-confidence: medium
+      override-mode: prevent-learn
+      max-url-size-bytes: 16384
+      max-body-size-kb: 6144
+
+log-triggers:
+  - name: appsec-default-log-trigger
+    appsec-logging:
+      detect-events: true
+      prevent-events: true
+    access-control-logging:
+      drop-events: true
+    extended-logging:
+      http-headers: true
+      url-path: true
+      url-query: true
+    log-destination:
+      cloud: false
+      stdout:
+        format: json

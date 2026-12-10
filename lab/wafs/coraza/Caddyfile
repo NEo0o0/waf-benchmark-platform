@@ -1,0 +1,41 @@
+{
+    auto_https off
+    order coraza_waf first
+}
+
+(coraza_crs_v4) {
+    log {
+        output file /var/log/coraza/access.log
+        format json
+    }
+    coraza_waf {
+        load_owasp_crs
+        directives `
+            SecRuleEngine On
+            SecRequestBodyAccess On
+            SecResponseBodyAccess Off
+            SecAuditEngine On
+            SecAuditLogFormat JSON
+            SecAuditLogParts ABHZ
+            SecAuditLog /var/log/coraza/audit.log
+            SecAction "id:990001,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=1,setvar:tx.inbound_anomaly_score_threshold=5,setvar:tx.outbound_anomaly_score_threshold=4"
+        `
+    }
+}
+
+# Port 8201 -> echo-php (PF-56)
+:8201 {
+    import coraza_crs_v4
+    reverse_proxy echo-php:8080
+}
+
+# Port 8202 -> echo-nodejs (PF-56)
+:8202 {
+    import coraza_crs_v4
+    reverse_proxy echo-nodejs:8080
+}
+
+# Reserved for PF-57 (Python, Java, Go Echo Servers):
+# :8203 -> reverse_proxy echo-python:8080
+# :8204 -> reverse_proxy echo-java:8080
+# :8205 -> reverse_proxy echo-go:8080

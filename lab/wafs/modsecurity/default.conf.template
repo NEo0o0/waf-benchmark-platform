@@ -1,0 +1,61 @@
+log_format json_lab escape=json '{'
+    '"timestamp":"$time_iso8601",'
+    '"waf":"modsecurity",'
+    '"listen_port":$server_port,'
+    '"correlation_id":"$http_x_correlation_id",'
+    '"method":"$request_method",'
+    '"uri":"$request_uri",'
+    '"status":$status,'
+    '"upstream_status":"$upstream_status",'
+    '"request_time":$request_time,'
+    '"content_type":"$http_content_type"'
+'}';
+
+# Port 8101 -> echo-php (PF-56)
+server {
+    listen 8101;
+    server_name _;
+
+    modsecurity on;
+    modsecurity_rules_file /etc/modsecurity.d/include.conf;
+
+    underscores_in_headers on;
+    ignore_invalid_headers off;
+    merge_slashes off;
+
+    access_log /var/log/modsecurity/access.log json_lab;
+
+    location / {
+        proxy_pass http://echo-php:8080;
+        proxy_http_version 1.1;
+        proxy_pass_request_headers on;
+        proxy_set_header Host $http_host;
+    }
+}
+
+# Port 8102 -> echo-nodejs (PF-56)
+server {
+    listen 8102;
+    server_name _;
+
+    modsecurity on;
+    modsecurity_rules_file /etc/modsecurity.d/include.conf;
+
+    underscores_in_headers on;
+    ignore_invalid_headers off;
+    merge_slashes off;
+
+    access_log /var/log/modsecurity/access.log json_lab;
+
+    location / {
+        proxy_pass http://echo-nodejs:8080;
+        proxy_http_version 1.1;
+        proxy_pass_request_headers on;
+        proxy_set_header Host $http_host;
+    }
+}
+
+# Reserved for PF-57 (Python, Java, Go Echo Servers):
+# Port 8103 -> http://echo-python:8080
+# Port 8104 -> http://echo-java:8080
+# Port 8105 -> http://echo-go:8080

@@ -1,0 +1,135 @@
+networks:
+  waf-lab-net:
+    driver: bridge
+
+volumes:
+  openappsec-conf:
+  openappsec-data:
+
+services:
+  # ==========================================================================
+  # Echo Server Matrix (PF-56) — Direct Debug Ports: 18081-18082
+  # ==========================================================================
+  echo-php:
+    build:
+      context: ./echo/php
+    container_name: lab-echo-php
+    restart: unless-stopped
+    environment:
+      TAINT_KEY: ${TAINT_KEY:-taint_key}
+    ports:
+      - "18081:8080"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/health') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - waf-lab-net
+
+  echo-nodejs:
+    build:
+      context: ./echo/nodejs
+    container_name: lab-echo-nodejs
+    restart: unless-stopped
+    environment:
+      TAINT_KEY: ${TAINT_KEY:-taint_key}
+    ports:
+      - "18082:8080"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - waf-lab-net
+
+  # ==========================================================================
+  # Open-Source WAFs (PF-50, PF-51, PF-52) — 15-Port Matrix: 8<WAF>0<Backend>
+  # ==========================================================================
+  waf-modsecurity:
+    image: owasp/modsecurity-crs:4-nginx-alpine
+    container_name: lab-waf-modsecurity
+    restart: unless-stopped
+    environment:
+      MODSEC_RULE_ENGINE: "On"
+      BLOCKING_PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      ANOMALY_OUTBOUND: "4"
+      MODSEC_AUDIT_ENGINE: "On"
+      MODSEC_AUDIT_LOG_FORMAT: "JSON"
+      MODSEC_AUDIT_LOG_PARTS: "ABHZ"
+      MODSEC_AUDIT_LOG: "/var/log/modsecurity/audit.log"
+    ports:
+      - "8101-8105:8101-8105"
+    volumes:
+      - ./wafs/modsecurity/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./logs/modsecurity:/var/log/modsecurity
+    depends_on:
+      echo-php:
+        condition: service_healthy
+      echo-nodejs:
+        condition: service_healthy
+    networks:
+      - waf-lab-net
+
+  waf-coraza:
+    image: corazawaf/coraza-caddy:latest
+    container_name: lab-waf-coraza
+    restart: unless-stopped
+    ports:
+      - "8201-8205:8201-8205"
+    volumes:
+      - ./wafs/coraza/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./logs/coraza:/var/log/coraza
+    depends_on:
+      echo-php:
+        condition: service_healthy
+      echo-nodejs:
+        condition: service_healthy
+    networks:
+      - waf-lab-net
+
+  waf-openappsec-agent:
+    image: ghcr.io/openappsec/agent:latest
+    container_name: lab-waf-openappsec-agent
+    restart: unless-stopped
+    ipc: shareable
+    command: /cp-nano-agent
+    environment:
+      autoPolicyLoad: "true"
+    volumes:
+      - openappsec-conf:/etc/cp/conf
+      - openappsec-data:/etc/cp/data
+      - ./wafs/open-appsec/local_policy.yaml:/ext/appsec/local_policy.yaml:ro
+      - ./logs/open-appsec:/var/log/nano_agent
+    healthcheck:
+      test: ["CMD-SHELL", "open-appsec-ctl -s | grep -iqE 'running|ready'"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+    networks:
+      - waf-lab-net
+
+  waf-openappsec-nginx:
+    image: ghcr.io/openappsec/nginx-attachment:latest
+    container_name: lab-waf-openappsec-nginx
+    restart: unless-stopped
+    ipc: service:waf-openappsec-agent
+    ports:
+      - "8301-8305:8301-8305"
+    volumes:
+      - ./wafs/open-appsec/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./logs/open-appsec:/var/log/nginx
+    depends_on:
+      waf-openappsec-agent:
+        condition: service_healthy
+      echo-php:
+        condition: service_healthy
+      echo-nodejs:
+        condition: service_healthy
+    networks:
+      - waf-lab-net
