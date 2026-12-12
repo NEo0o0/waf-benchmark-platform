@@ -25,7 +25,8 @@ python lab/scripts/smoke_test.py --waf modsecurity
 | **open-appsec** (`agent` + `nginx-attachment`, `prevent`) | `PF-52` | `8301` | `8302` | `8303` | `8304` | `8305` |
 
 \* `x03–x05` ports are exposed and commented as stubs in WAF configs for `PF-57`.  
-Direct Echo debug ports (bypassing WAFs): `18081` (`echo-php`), `18082` (`echo-nodejs`).
+Direct Echo debug ports (bypassing WAFs): `18081` (`echo-php`), `18082` (`echo-nodejs`).  
+Use `localhost` (or a hostname) rather than `127.0.0.1` when sending requests through ModSecurity/Coraza so CRS rule `920350` (numeric IP in `Host` header) does not add a +3 anomaly score baseline.
 
 ## Standard Echo JSON Contract (`PF-56` / `PF-57` / `PF-58`)
 
