@@ -30,3 +30,14 @@ python lab/scripts/smoke_test.py
 | **open-appsec** (`PF-52`) | `8301` | `8302` | `8303` | `8304` | `8305` |
 
 \* `x01` and `x02` are active in Sprint 1 (`PF-56`); `x03–x05` are reserved for `PF-57`. Direct Echo debug ports: `18081` (PHP), `18082` (Node.js).
+
+## Knowledge Graph (Graphify)
+
+This repository tracks a shared [Graphify](https://github.com/safishamsi/graphify) knowledge graph under `graphify-out/` plus cross-agent instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/graphify.mdc`, `.agents/rules/graphify.md`).
+
+```bash
+uv tool install graphifyy   # or: pip install graphifyy
+graphify query "ModSecurity"
+graphify update .           # AST-only incremental refresh after code edits (no LLM needed)
+graphify hook install       # optional: auto-refresh graph on local git commits
+```

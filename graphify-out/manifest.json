@@ -1,0 +1,50 @@
+{
+  "lab/docker-compose.yml": {
+    "mtime": 1796917384.7947872,
+    "seen": 1797189455.7632637,
+    "ast_hash": "612369db503727f2b37051caee440090",
+    "semantic_hash": "612369db503727f2b37051caee440090"
+  },
+  "lab/echo/nodejs/package.json": {
+    "mtime": 1796912498.843194,
+    "seen": 1797189455.7632637,
+    "ast_hash": "b42f3aa6ae5f5fb5dee9159a212735e4",
+    "semantic_hash": "b42f3aa6ae5f5fb5dee9159a212735e4"
+  },
+  "lab/echo/nodejs/server.js": {
+    "mtime": 1796912506.6370182,
+    "seen": 1797189455.7632637,
+    "ast_hash": "dd58df40c80996f161db483ddf6d8766",
+    "semantic_hash": "dd58df40c80996f161db483ddf6d8766"
+  },
+  "lab/echo/php/index.php": {
+    "mtime": 1796912498.5738623,
+    "seen": 1797189455.7632637,
+    "ast_hash": "0bdf2e83d74df10fc6efbbdd48f95737",
+    "semantic_hash": "0bdf2e83d74df10fc6efbbdd48f95737"
+  },
+  "lab/scripts/smoke_test.py": {
+    "mtime": 1797068422.3174472,
+    "seen": 1797189455.7632637,
+    "ast_hash": "a66bfd5890c9ca756ac58d5141e08a95",
+    "semantic_hash": "a66bfd5890c9ca756ac58d5141e08a95"
+  },
+  "lab/wafs/open-appsec/local_policy.yaml": {
+    "mtime": 1796917216.0389411,
+    "seen": 1797189455.7632637,
+    "ast_hash": "b3fab10425d0963f771d58290a794970",
+    "semantic_hash": "b3fab10425d0963f771d58290a794970"
+  },
+  "README.md": {
+    "mtime": 1796912446.9433892,
+    "seen": 1797189455.7632637,
+    "ast_hash": "79da541a7fbb6a7524ea5bfea13d4040",
+    "semantic_hash": "79da541a7fbb6a7524ea5bfea13d4040"
+  },
+  "lab/README.md": {
+    "mtime": 1797068422.531708,
+    "seen": 1797189455.7632637,
+    "ast_hash": "f92e21fd80ac1ce22d94aec4d7b9aa1c",
+    "semantic_hash": "f92e21fd80ac1ce22d94aec4d7b9aa1c"
+  }
+}
