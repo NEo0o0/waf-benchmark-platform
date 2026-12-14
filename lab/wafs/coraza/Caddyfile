@@ -38,7 +38,20 @@
     reverse_proxy echo-nodejs:8080
 }
 
-# Reserved for PF-57 (Python, Java, Go Echo Servers):
-# :8203 -> reverse_proxy echo-python:8080
-# :8204 -> reverse_proxy echo-java:8080
-# :8205 -> reverse_proxy echo-go:8080
+# Port 8203 -> echo-python (PF-57)
+:8203 {
+    import coraza_crs_v4
+    reverse_proxy echo-python:8080
+}
+
+# Port 8204 -> echo-java (PF-57)
+:8204 {
+    import coraza_crs_v4
+    reverse_proxy echo-java:8080
+}
+
+# Port 8205 -> echo-go (PF-57)
+:8205 {
+    import coraza_crs_v4
+    reverse_proxy echo-go:8080
+}

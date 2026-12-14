@@ -23,13 +23,13 @@ python lab/scripts/smoke_test.py
 
 ## Lab Port Allocation (15-Port Matrix)
 
-| WAF Container | PHP (`x01`) | Node.js (`x02`) | Python (`x03`)* | Java (`x04`)* | Go (`x05`)* |
+| WAF Container | PHP (`x01`) | Node.js (`x02`) | Python (`x03`) | Java (`x04`) | Go (`x05`) |
 |---|---:|---:|---:|---:|---:|
 | **ModSecurity** (`PF-50`) | `8101` | `8102` | `8103` | `8104` | `8105` |
 | **Coraza** (`PF-51`) | `8201` | `8202` | `8203` | `8204` | `8205` |
 | **open-appsec** (`PF-52`) | `8301` | `8302` | `8303` | `8304` | `8305` |
 
-\* `x01` and `x02` are active in Sprint 1 (`PF-56`); `x03–x05` are reserved for `PF-57`. Direct Echo debug ports: `18081` (PHP), `18082` (Node.js).
+All 5 Echo backends (`PF-56` + `PF-57`) are active. Direct Echo debug ports: `18081` (PHP), `18082` (Node.js), `18083` (Python), `18084` (Java), `18085` (Go).
 
 ## Knowledge Graph (Graphify)
 

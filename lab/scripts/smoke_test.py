@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal end-to-end smoke test for Echo Matrix (PF-56) and 3 Docker WAFs (PF-50..52)."""
+"""Minimal end-to-end smoke test for 5-Language Echo Matrix (PF-56/PF-57) and 3 Docker WAFs (PF-50..52)."""
 
 import argparse
 import http.client
@@ -11,12 +11,15 @@ import uuid
 ECHO_PORTS = {
     "php": 18081,
     "nodejs": 18082,
+    "python": 18083,
+    "java": 18084,
+    "go": 18085,
 }
 
 WAF_PORTS = {
-    "modsecurity": {"php": 8101, "nodejs": 8102},
-    "coraza": {"php": 8201, "nodejs": 8202},
-    "open-appsec": {"php": 8301, "nodejs": 8302},
+    "modsecurity": {"php": 8101, "nodejs": 8102, "python": 8103, "java": 8104, "go": 8105},
+    "coraza": {"php": 8201, "nodejs": 8202, "python": 8203, "java": 8204, "go": 8205},
+    "open-appsec": {"php": 8301, "nodejs": 8302, "python": 8303, "java": 8304, "go": 8305},
 }
 
 TAINT_KEY = "taint_key"
