@@ -12,8 +12,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.net.URLDecoder;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,11 +25,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestController
 public class EchoController {
 
     private static final String BACKEND = "java-springboot";
+    private static final List<String> SUPPORTED_CHARSETS = List.of(
+        "utf-8", "tis-620", "windows-874", "shift_jis", "utf-16le", "utf-16be"
+    );
+    private static final Pattern CT_CHARSET_PATTERN = Pattern.compile(
+        ";\\s*charset\\s*=\\s*(\"?)([^\"\\s;]+)\\1", Pattern.CASE_INSENSITIVE
+    );
+
     private final String taintKey;
     private final ObjectMapper objectMapper;
 
@@ -43,6 +53,7 @@ public class EchoController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("backend", BACKEND);
+        body.put("supported_charsets", SUPPORTED_CHARSETS);
         return ResponseEntity.ok(body);
     }
 
@@ -57,7 +68,10 @@ public class EchoController {
         String path = request.getRequestURI() != null ? request.getRequestURI() : "/";
         String contentType = headers.getOrDefault("content-type", "");
         String ctLower = contentType.toLowerCase(Locale.ROOT);
-        Map<String, List<String>> queryMulti = parseQueryMulti(request.getQueryString());
+        String reqCharsetName = detectCharset(contentType, headers.get("x-charset"));
+        Charset reqCharset = resolveJavaCharset(reqCharsetName);
+
+        Map<String, List<String>> queryMulti = parseUrlencodedCharset(request.getQueryString(), reqCharset);
 
         Object bodyParsed = null;
         List<Map<String, Object>> files = new ArrayList<>();
@@ -66,12 +80,15 @@ public class EchoController {
 
         if (ctLower.contains("json")) {
             byte[] rawBytes = readAllBytesQuietly(request);
-            rawPreview = previewBytes(rawBytes);
-            if (rawBytes.length > 0 && !new String(rawBytes, StandardCharsets.UTF_8).trim().isEmpty()) {
-                try {
-                    bodyParsed = objectMapper.readValue(rawBytes, Object.class);
-                } catch (Exception exc) {
-                    parseError = "jackson: " + safeMessage(exc);
+            rawPreview = previewBytes(rawBytes, reqCharset);
+            if (rawBytes.length > 0) {
+                String jsonText = new String(rawBytes, reqCharset);
+                if (!jsonText.trim().isEmpty()) {
+                    try {
+                        bodyParsed = objectMapper.readValue(jsonText, Object.class);
+                    } catch (Exception exc) {
+                        parseError = "jackson: " + safeMessage(exc);
+                    }
                 }
             }
         } else if (ctLower.startsWith("multipart/form-data")) {
@@ -79,6 +96,8 @@ public class EchoController {
                 Collection<Part> parts = request.getParts();
                 Map<String, List<String>> fields = new LinkedHashMap<>();
                 for (Part part : parts) {
+                    String partCharsetName = extractCharsetFromCt(part.getContentType());
+                    Charset partCharset = partCharsetName != null ? resolveJavaCharset(partCharsetName) : reqCharset;
                     if (part.getSubmittedFileName() != null) {
                         byte[] fileBytes = part.getInputStream().readAllBytes();
                         Map<String, Object> fileMap = new LinkedHashMap<>();
@@ -86,10 +105,11 @@ public class EchoController {
                         fileMap.put("filename", part.getSubmittedFileName());
                         fileMap.put("content_type", part.getContentType() != null ? part.getContentType() : "");
                         fileMap.put("size", fileBytes.length);
-                        fileMap.put("content_preview", previewBytes(fileBytes));
+                        fileMap.put("content_preview", previewBytes(fileBytes, partCharset));
                         files.add(fileMap);
                     } else {
-                        String val = new String(part.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                        byte[] partBytes = part.getInputStream().readAllBytes();
+                        String val = new String(partBytes, partCharset);
                         fields.computeIfAbsent(part.getName(), k -> new ArrayList<>()).add(val);
                     }
                 }
@@ -101,16 +121,29 @@ public class EchoController {
             }
         } else if (ctLower.contains("application/x-www-form-urlencoded")) {
             try {
-                Map<String, String[]> paramMap = request.getParameterMap();
-                Map<String, List<String>> formFields = subtractQueryParams(paramMap, queryMulti);
-                if (!formFields.isEmpty()) {
-                    bodyParsed = collapseMultiMap(formFields);
+                if ("utf-8".equals(reqCharsetName)) {
+                    Map<String, String[]> paramMap = request.getParameterMap();
+                    Map<String, List<String>> formFields = subtractQueryParams(paramMap, queryMulti);
+                    if (!formFields.isEmpty()) {
+                        bodyParsed = collapseMultiMap(formFields);
+                    }
+                } else {
+                    byte[] rawBytes = readAllBytesQuietly(request);
+                    rawPreview = previewBytes(rawBytes, reqCharset);
+                    if (rawBytes.length > 0) {
+                        Map<String, List<String>> parsedForm = reqCharsetName.startsWith("utf-16")
+                            ? parseUrlencodedCharset(new String(rawBytes, reqCharset), StandardCharsets.UTF_8)
+                            : parseUrlencodedCharset(new String(rawBytes, StandardCharsets.ISO_8859_1), reqCharset);
+                        if (!parsedForm.isEmpty()) {
+                            bodyParsed = collapseMultiMap(parsedForm);
+                        }
+                    }
                 }
             } catch (Exception exc) {
                 parseError = "urlencoded: " + safeMessage(exc);
             }
         } else {
-            rawPreview = previewBytes(readUpToQuietly(request, 512));
+            rawPreview = previewBytes(readUpToQuietly(request, 512), reqCharset);
         }
 
         Map<String, Object> query = collapseMultiMap(queryMulti);
@@ -127,10 +160,10 @@ public class EchoController {
                 }
             }
             for (int i = 0; i < segments.size(); i++) {
-                String seg = urlDecode(segments.get(i));
+                String seg = urlDecode(segments.get(i), reqCharset);
                 if (seg.equals(taintKey) && i + 1 < segments.size()) {
                     taintLocations.add("path." + segIdx);
-                    taintValues.add(urlDecode(segments.get(i + 1)));
+                    taintValues.add(urlDecode(segments.get(i + 1), reqCharset));
                 } else if (seg.startsWith(taintKey + "=")) {
                     taintLocations.add("path." + segIdx);
                     taintValues.add(seg.substring(taintKey.length() + 1));
@@ -167,6 +200,7 @@ public class EchoController {
         response.put("method", request.getMethod());
         response.put("path", path);
         response.put("content_type", contentType);
+        response.put("charset", reqCharsetName);
         response.put("headers", headers);
         response.put("query", query);
         response.put("body_parsed", parseError != null ? null : bodyParsed);
@@ -175,7 +209,7 @@ public class EchoController {
         response.put("raw_body_preview", rawPreview);
         response.put("taint", taint);
 
-        emitStdoutLog(correlationId, request.getMethod(), path, statusCode, parseError, taintFound, taintValues);
+        emitStdoutLog(correlationId, request.getMethod(), path, reqCharsetName, statusCode, parseError, taintFound, taintValues);
 
         HttpHeaders respHeaders = new HttpHeaders();
         respHeaders.setContentType(MediaType.APPLICATION_JSON);
@@ -185,14 +219,116 @@ public class EchoController {
         return new ResponseEntity<>(response, respHeaders, HttpStatus.valueOf(statusCode));
     }
 
-    private void emitStdoutLog(String correlationId, String method, String path, int status,
-                               String parseError, boolean taintFound, List<String> taintValues) {
+    private String normalizeCharset(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String clean = raw.trim().replaceAll("^[\"']|[\"']$", "").toLowerCase(Locale.ROOT);
+        return switch (clean) {
+            case "utf-8", "utf8" -> "utf-8";
+            case "tis-620", "tis620", "iso-8859-11" -> "tis-620";
+            case "windows-874", "win-874", "cp874", "ms874", "x-windows-874" -> "windows-874";
+            case "shift_jis", "shift-jis", "sjis", "x-sjis", "ms932", "cp932", "windows-31j" -> "shift_jis";
+            case "utf-16le", "utf16le" -> "utf-16le";
+            case "utf-16be", "utf16be" -> "utf-16be";
+            case "utf-16", "utf16" -> "utf-16";
+            default -> null;
+        };
+    }
+
+    private String extractCharsetFromCt(String ct) {
+        if (ct == null || ct.isEmpty()) {
+            return null;
+        }
+        Matcher m = CT_CHARSET_PATTERN.matcher(ct);
+        return m.find() ? normalizeCharset(m.group(2)) : null;
+    }
+
+    private String detectCharset(String contentType, String xCharset) {
+        String fromCt = extractCharsetFromCt(contentType);
+        if (fromCt != null) {
+            return fromCt;
+        }
+        String fromHeader = normalizeCharset(xCharset);
+        return fromHeader != null ? fromHeader : "utf-8";
+    }
+
+    private Charset resolveJavaCharset(String canonical) {
+        String jvmName = switch (canonical) {
+            case "tis-620" -> "TIS-620";
+            case "windows-874" -> "windows-874";
+            case "shift_jis" -> "windows-31j";
+            case "utf-16le" -> "UTF-16LE";
+            case "utf-16be" -> "UTF-16BE";
+            case "utf-16" -> "UTF-16";
+            default -> "UTF-8";
+        };
+        try {
+            return Charset.forName(jvmName);
+        } catch (Exception ignored) {
+            return StandardCharsets.UTF_8;
+        }
+    }
+
+    private byte[] percentDecodeBytes(String s) {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '+') {
+                baos.write(' ');
+            } else if (c == '%' && i + 2 < len) {
+                int hi = Character.digit(s.charAt(i + 1), 16);
+                int lo = Character.digit(s.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    baos.write((hi << 4) | lo);
+                    i += 2;
+                    continue;
+                }
+                baos.write((byte) c);
+            } else if (c < 256) {
+                baos.write((byte) c);
+            } else {
+                byte[] utf = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+                baos.writeBytes(utf);
+            }
+        }
+        return baos.toByteArray();
+    }
+
+    private String urlDecode(String s, Charset charset) {
+        if (s == null || s.isEmpty()) {
+            return "";
+        }
+        return new String(percentDecodeBytes(s), charset);
+    }
+
+    private Map<String, List<String>> parseUrlencodedCharset(String raw, Charset charset) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        if (raw == null || raw.isEmpty()) {
+            return out;
+        }
+        for (String pair : raw.split("&")) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int idx = pair.indexOf('=');
+            String key = idx >= 0 ? urlDecode(pair.substring(0, idx), charset) : urlDecode(pair, charset);
+            String val = idx >= 0 ? urlDecode(pair.substring(idx + 1), charset) : "";
+            out.computeIfAbsent(key, k -> new ArrayList<>()).add(val);
+        }
+        return out;
+    }
+
+    private void emitStdoutLog(String correlationId, String method, String path, String charset,
+                               int status, String parseError, boolean taintFound, List<String> taintValues) {
         Map<String, Object> log = new LinkedHashMap<>();
         log.put("timestamp", Instant.now().toString());
         log.put("backend", BACKEND);
         log.put("correlation_id", correlationId);
         log.put("method", method);
         log.put("path", path);
+        log.put("charset", charset);
         log.put("status", status);
         log.put("parse_error", parseError);
         log.put("taint_found", taintFound);
@@ -213,23 +349,6 @@ public class EchoController {
             String name = names.nextElement();
             List<String> vals = Collections.list(request.getHeaders(name));
             out.put(name.toLowerCase(Locale.ROOT), String.join(", ", vals));
-        }
-        return out;
-    }
-
-    private Map<String, List<String>> parseQueryMulti(String rawQuery) {
-        Map<String, List<String>> out = new LinkedHashMap<>();
-        if (rawQuery == null || rawQuery.isEmpty()) {
-            return out;
-        }
-        for (String pair : rawQuery.split("&")) {
-            if (pair.isEmpty()) {
-                continue;
-            }
-            int idx = pair.indexOf('=');
-            String key = idx >= 0 ? urlDecode(pair.substring(0, idx)) : urlDecode(pair);
-            String val = idx >= 0 ? urlDecode(pair.substring(idx + 1)) : "";
-            out.computeIfAbsent(key, k -> new ArrayList<>()).add(val);
         }
         return out;
     }
@@ -318,20 +437,12 @@ public class EchoController {
         }
     }
 
-    private String previewBytes(byte[] bytes) {
+    private String previewBytes(byte[] bytes, Charset charset) {
         if (bytes == null || bytes.length == 0) {
             return "";
         }
         int len = Math.min(bytes.length, 512);
-        return new String(bytes, 0, len, StandardCharsets.UTF_8);
-    }
-
-    private String urlDecode(String s) {
-        try {
-            return URLDecoder.decode(s, StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return s;
-        }
+        return new String(bytes, 0, len, charset);
     }
 
     private String safeMessage(Exception exc) {

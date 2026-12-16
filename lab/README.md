@@ -1,6 +1,6 @@
 # Firewall Lab & Echo Server Matrix (Module 1)
 
-Covers Sprint 1 tasks `PF-50`, `PF-51`, `PF-52`, `PF-56`, and `PF-57`.
+Covers Sprint 1–2 tasks `PF-50`, `PF-51`, `PF-52`, `PF-56`, `PF-57`, and `PF-58`.
 
 ## Run & Smoke Test
 
@@ -15,6 +15,15 @@ Optional filters for targeted debugging:
 python lab/scripts/smoke_test.py --direct-only
 python lab/scripts/smoke_test.py --waf modsecurity
 ```
+
+Calibration & Ground-Truth Scripts (`PF-13` / `PF-62`–`PF-64`):
+
+```bash
+python lab/scripts/baseline_calibration.py --report lab/reports/benign_baseline_calibration.md
+python lab/scripts/filter_corpus.py --self-test
+```
+
+Inspection & calibration reports are stored under `lab/reports/`.
 
 ## 15-Port Routing Matrix (`8<WAF>0<Backend>`)
 
@@ -31,13 +40,13 @@ Use `localhost` (or a hostname) rather than `127.0.0.1` when sending requests th
 
 All Echo backends listen on container port `8080`:
 
-- `GET /health` → `200 OK` (`{"status": "ok", "backend": "<name>"}`)
-- `ALL /*` (recommended test route: `/waf-audit`) → reflects `X-Correlation-ID` response header and returns JSON:
+- `GET /health` → `200 OK` (`{"status": "ok", "backend": "<name>", "supported_charsets": ["utf-8", "tis-620", "windows-874", "shift_jis", "utf-16le", "utf-16be"]}`)
+- `ALL /*` (recommended test route: `/waf-audit`) → reflects `X-Correlation-ID` response header, detects `Content-Type` `charset=` or `X-Charset` (`utf-8`, `tis-620`, `windows-874`, `shift_jis`, `utf-16le`, `utf-16be`) for decoding, and returns JSON:
   *(Note: avoid `/echo` as the test route because `echo` triggers open-appsec's RCE keyword heuristic in URL path scoring.)*
-  - `backend`, `correlation_id`, `method`, `path`, `content_type`
+  - `backend`, `correlation_id`, `method`, `path`, `content_type`, `charset`
   - `headers` (lowercase keys), `query`, `body_parsed` (native runtime parser only), `files`
   - `parse_error` (HTTP `400` with `taint.found = false` when native parsing fails)
-  - `raw_body_preview` (first 512 bytes for inspection only — **never** used for `taint.found`)
+  - `raw_body_preview` (first 512 bytes decoded in detected charset for inspection only — **never** used for `taint.found`)
   - `taint`: `{ "key": "taint_key", "found": bool, "locations": [...], "values": [...] }` (configurable via `TAINT_KEY`)
 
 ## Audit & Access Log Mounts (for `PF-59` / `PF-60`)
